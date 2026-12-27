@@ -6,6 +6,8 @@
 
 ## Unreleased
 
+- Added Off to screen-off settings, keeping the 1-minute default. Version 4 saves distinguish an explicit Off choice from zero in older saves; timed settings and key-based wake are preserved.
+
 - Added saved screen-off choices of 1, 3, 5, and 10 minutes in Sound and Timer (default 1 minute), plus 30-minute and Off rest timer options. Upgrade older saves without losing listening records or volume.
 
 - Added screen-off after 10 minutes without a function-key event. Any function key wakes the screen without acting on the page; audio continues. Fixed saved volume levels being reset to 60 at boot.

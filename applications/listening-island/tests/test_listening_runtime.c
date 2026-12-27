@@ -12,6 +12,8 @@
 #include <time.h>
 /* Mac host labels match the explicit asm names in production runtime code. */
 __asm__(".section __TEXT,__const\n.globl _binary_listening_a_bin_start\n_binary_listening_a_bin_start:\n.incbin \"assets/music/listening/listening_a.bin\"\n.globl _binary_listening_a_bin_end\n_binary_listening_a_bin_end:\n");
+static li_progress_t stored_progress={.version=LI_SAVE_VERSION,.volume=80,.minutes=10,.screen_minutes=0};
+static li_progress_t pending_progress;
 static int failure;static pthread_t owner,thread;static void (*entry_fn)(void *);
 static atomic_uint writes,volume,commits;static uint8_t *resource_bytes;static esp_partition_t resource;
 static void delay(void){struct timespec t={0,1000000};nanosleep(&t,NULL);}
@@ -32,23 +34,25 @@ void bsp_audio_set_volume(uint8_t v){worker_only();assert(v<=100);atomic_store(&
 int bsp_audio_write(const void *pcm,size_t n){worker_only();assert(pcm&&n>0&&n<=1024);atomic_fetch_add(&writes,1);delay();return failure==2?-1:0;}
 int nvs_flash_init(void){return 0;}
 int nvs_open(const char *name,int mode,nvs_handle_t *h){assert(!strcmp(name,"listen_island")&&mode==NVS_READWRITE);*h=1;return 0;}
-int nvs_get_blob(nvs_handle_t h,const char *name,void *data,size_t *size){(void)h;(void)name;(void)data;(void)size;return ESP_ERR_NVS_NOT_FOUND;}
-int nvs_set_blob(nvs_handle_t h,const char *name,const void *data,size_t size){worker_only();assert(h==1&&!strcmp(name,"progress_v1")&&size==sizeof(li_progress_t)&&data);return failure==5?-1:0;}
-int nvs_commit(nvs_handle_t h){worker_only();assert(h==1);atomic_fetch_add(&commits,1);return 0;}
+int nvs_get_blob(nvs_handle_t h,const char *name,void *data,size_t *size){assert(h==1&&!strcmp(name,"progress_v1")&&*size==sizeof(stored_progress));if(failure)return ESP_ERR_NVS_NOT_FOUND;memcpy(data,&stored_progress,sizeof(stored_progress));return 0;}
+int nvs_set_blob(nvs_handle_t h,const char *name,const void *data,size_t size){worker_only();assert(h==1&&!strcmp(name,"progress_v1")&&size==sizeof(li_progress_t)&&data);if(failure==5)return -1;memcpy(&pending_progress,data,size);return 0;}
+int nvs_commit(nvs_handle_t h){worker_only();assert(h==1);stored_progress=pending_progress;atomic_fetch_add(&commits,1);return 0;}
 void nvs_close(nvs_handle_t h){assert(h==1);}
 static void wait_completed(unsigned id){for(unsigned i=0;i<3000&&li_runtime_completed()!=id;i++)delay();assert(li_runtime_completed()==id);}
 int main(int argc,char **argv){
  assert(argc==2);failure=atoi(argv[1]);owner=pthread_self();resource.size=li_bank_sizes[1];resource_bytes=malloc(resource.size);assert(resource_bytes);
  FILE *f=fopen("assets/music/listening/listening_b.bin","rb");assert(f);assert(fread(resource_bytes,1,resource.size,f)==resource.size);fclose(f);if(failure==6)resource_bytes[0]^=1;
- (void)li_runtime_start(true);
+ li_progress_t restored=li_runtime_start(true);
+ if(!failure)assert(restored.version==LI_SAVE_VERSION&&restored.screen_minutes==0&&restored.volume==80);
  if(failure==4){assert(li_runtime_stopped()&&!li_runtime_audio_ok());free(resource_bytes);puts("Worker allocation failure: PASS");return 0;}
  li_runtime_speak(0,1,2,45);
  if(!failure||failure==5){
   for(unsigned i=0;i<3000&&!atomic_load(&writes);i++)delay();assert(atomic_load(&writes));
   li_runtime_speak(-1,2,1,45);for(unsigned i=0;i<3000&&atomic_load(&volume);i++)delay();assert(!atomic_load(&volume)&&li_runtime_completed()!=1);
   li_runtime_speak(LI_COUNT-1,3,1,100);wait_completed(3);assert(li_runtime_audio_ok());
-  li_progress_t p={.version=LI_SAVE_VERSION};li_runtime_save(&p);for(unsigned i=0;i<3000&&li_runtime_save_status()==2;i++)delay();
+  li_progress_t p={.version=LI_SAVE_VERSION,.volume=40,.minutes=10,.screen_minutes=0};li_runtime_save(&p);for(unsigned i=0;i<3000&&li_runtime_save_status()==2;i++)delay();
   assert(li_runtime_save_status()==(failure==5?3:1));assert(atomic_load(&commits)==(failure==5?0:1));
+  if(!failure){li_progress_t reloaded;size_t size=sizeof(reloaded);assert(nvs_get_blob(1,"progress_v1",&reloaded,&size)==0);assert(reloaded.version==LI_SAVE_VERSION&&reloaded.screen_minutes==0&&reloaded.volume==40);}
  }else{for(unsigned i=0;i<3000&&li_runtime_audio_ok();i++)delay();assert(!li_runtime_audio_ok());assert(li_runtime_completed()==0);}
  li_runtime_shutdown();for(unsigned i=0;i<3000&&!li_runtime_stopped();i++)delay();assert(li_runtime_stopped());pthread_join(thread,NULL);assert(atomic_load(&volume)==0);free(resource_bytes);
  printf("Audio/storage worker scenario %d: PASS\n",failure);

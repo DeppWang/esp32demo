@@ -5,12 +5,12 @@
 #define LI_PER_TOPIC 48
 #define LI_COUNT (LI_TOPICS * LI_PER_TOPIC)
 #define LI_ROUND 8
-#define LI_SAVE_VERSION 3
+#define LI_SAVE_VERSION 4
 /* All times are monotonic milliseconds, with unsigned wrap-safe subtraction. */
 typedef enum { LI_HOME, LI_TOPICS_PAGE, LI_LISTEN, LI_QUIZ, LI_FEEDBACK, LI_FINISH, LI_SETTINGS, LI_ALBUM } li_page_t;
 /* Version 3 uses one byte of the old tail padding for screen_minutes.
  * Keep the blob size and all earlier field offsets for version 1/2 saves.
- * minutes=0 disables timed rest; screen_minutes is always 1, 3, 5, or 10. */
+ * minutes=0 disables timed rest; screen_minutes=0 disables automatic screen-off (version 4 onward). */
 typedef struct { uint32_t version; uint8_t mistakes[LI_COUNT], heard[LI_COUNT], stamps[LI_TOPICS]; uint8_t volume, minutes, screen_minutes; } li_progress_t;
 typedef struct {
  li_page_t page; li_progress_t progress; uint32_t rng, serial, started, wait_since, now;
@@ -35,6 +35,7 @@ typedef struct {
  bool wake_only[3]; /* Ignore all follow-up events from a wake gesture. */
 } li_screen_t;
 void li_screen_init(li_screen_t *screen, uint32_t now);
+/* Zero disables only the idle timer; it does not force the screen on. */
 void li_screen_set_minutes(li_screen_t *screen, unsigned minutes);
 void li_screen_tick(li_screen_t *screen, uint32_t now);
 /* press=true for physical press; false for click, double-click, or long press.

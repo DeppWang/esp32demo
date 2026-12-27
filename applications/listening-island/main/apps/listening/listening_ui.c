@@ -96,7 +96,9 @@ void li_ui_render(li_state_t *s,int battery,bool audio,int saving) {
   if(s->progress.minutes)snprintf(b,sizeof(b),"定时休息  %u 分钟",s->progress.minutes);
   else snprintf(b,sizeof(b),"定时休息  关闭");
   row(91,b,s->setting==1);
-  snprintf(b,sizeof(b),"息屏时间  %u 分钟",s->progress.screen_minutes);row(133,b,s->setting==2);
+  if(s->progress.screen_minutes)snprintf(b,sizeof(b),"息屏时间  %u 分钟",s->progress.screen_minutes);
+  else snprintf(b,sizeof(b),"息屏时间  关闭");
+  row(133,b,s->setting==2);
   label(body,20,181,200,"上下选择  确定调整",false,0xFFFFFF);
   label(body,20,213,200,"连听结束也会自动停下",false,0xFFFFFF);break;
  }

@@ -49,7 +49,9 @@ int main(void){
   static const unsigned idle[]={1,3,5,10},rest[]={5,10,15,30};
   s.setting=setting;s.progress.screen_minutes=idle[i];s.progress.minutes=rest[i];check(&s);
  }
- s.progress.minutes=0;check(&s);snap("settings");
+ s.progress.minutes=0;check(&s);
+ for(unsigned setting=0;setting<3;setting++){s.setting=setting;s.progress.screen_minutes=0;check(&s);}
+ snap("settings");
  s.page=LI_LISTEN;check(&s);s.page=LI_SETTINGS;
  s.page=LI_FINISH;check(&s);snap("finish");
  s.timed_out=true;check(&s);snap("rest");

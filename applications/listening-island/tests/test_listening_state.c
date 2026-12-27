@@ -63,7 +63,7 @@ int main(void){
   li_screen_t configured;li_screen_init(&configured,50);li_screen_set_minutes(&configured,again.progress.screen_minutes);
   li_screen_tick(&configured,50+screen_options[i]*60000u-1);assert(!configured.off);
   li_screen_tick(&configured,50+screen_options[i]*60000u);assert(configured.off);
-  s.setting=2;li_key(&s,2,false,0);assert(s.progress.screen_minutes==screen_options[(i+1)%4]&&s.dirty);
+  s.setting=2;li_key(&s,2,false,0);assert(s.progress.screen_minutes==(i==3?0:screen_options[i+1])&&s.dirty);
   s.setting=1;li_key(&s,2,false,0);assert(s.progress.minutes==(i==3?0:rest_options[i+1]));
  }
  init(&s);s.progress.screen_minutes=255;li_init(&again,&s.progress,1);assert(again.progress.screen_minutes==1);
@@ -74,6 +74,40 @@ int main(void){
  s.page=LI_HOME;start(&s,0);li_tick(&s,3600000u);assert(s.page==LI_LISTEN&&!s.timed_out);
  s.pos=s.count-1;li_audio_done(&s,s.serial,3600000u);li_tick(&s,3602500u);assert(s.page==LI_FINISH&&!s.timed_out);
  s.page=LI_SETTINGS;s.setting=1;li_key(&s,2,false,3602501u);assert(s.progress.minutes==5);
+ /* Only version 4 can persist zero as an explicit screen-off choice. */
+ init(&s);assert(s.progress.screen_minutes==1);
+ li_progress_t empty={0};li_init(&s,&empty,1);assert(s.progress.screen_minutes==1);
+ for(unsigned version=1;version<=3;version++)for(unsigned i=0;i<5;i++){
+  unsigned choices[]={0,1,3,5,10};
+  li_progress_t old_save={.version=version,.volume=60,.minutes=10,.screen_minutes=choices[i],.heard={1}};
+  li_init(&s,&old_save,1);
+  assert(s.progress.screen_minutes==(version<3||!choices[i]?1:choices[i]));
+  assert(s.progress.version==LI_SAVE_VERSION&&s.dirty&&s.progress.heard[0]);
+ }
+ init(&s);s.page=LI_SETTINGS;s.setting=2;s.progress.screen_minutes=10;
+ li_key(&s,2,false,0);assert(s.progress.screen_minutes==0&&s.dirty);
+ li_init(&again,&s.progress,1);assert(again.progress.screen_minutes==0&&!again.dirty);
+ li_key(&s,2,false,1);assert(s.progress.screen_minutes==1);
+ li_progress_t unknown={.version=99,.screen_minutes=0};
+ li_init(&s,&unknown,1);assert(s.progress.screen_minutes==1);
+ li_progress_t invalid_old={.version=3,.screen_minutes=255};
+ li_init(&s,&invalid_old,1);assert(s.progress.screen_minutes==1&&s.dirty);
+ for(unsigned key=0;key<3;key++){
+  li_screen_t always_on;li_screen_init(&always_on,UINT32_MAX-100);
+  li_screen_set_minutes(&always_on,0);assert(always_on.idle_ms==0);
+  li_screen_tick(&always_on,UINT32_MAX);assert(!always_on.off);
+  li_screen_tick(&always_on,3600000);assert(!always_on.off);
+  assert(!li_screen_key(&always_on,key,true,3600001));
+  assert(li_screen_key(&always_on,key,false,3600002));
+  /* A screen turned off by another path stays off; keys still wake it. */
+  always_on.off=true;li_screen_set_minutes(&always_on,0);
+  li_screen_tick(&always_on,3600003);assert(always_on.off);
+  assert(!li_screen_key(&always_on,key,true,3600004));assert(!always_on.off);
+  assert(!li_screen_key(&always_on,key,false,3600005));
+  li_screen_set_minutes(&always_on,1);
+  li_screen_tick(&always_on,3600005+LI_SCREEN_IDLE_MS-1);assert(!always_on.off);
+  li_screen_tick(&always_on,3600005+LI_SCREEN_IDLE_MS);assert(always_on.off);
+ }
  /* Idle timeout, wake-only gestures, normal next press, and clock wrap. */
  for(unsigned key=0;key<3;key++){
   li_screen_t screen;li_screen_init(&screen,100);
